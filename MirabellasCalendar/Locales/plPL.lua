@@ -10,7 +10,7 @@ ns.locales.plPL = {
 
   -- Categories and roles
   ["Raid"] = "Rajd", ["Dungeon"] = "Dungeon", ["Battleground"] = "Battleground",
-  ["World PvP"] = "World PvP", ["Other"] = "Inne",
+  ["PvP"] = "PvP", ["PvP event"] = "Wydarzenie PvP", ["Other"] = "Inne",
   ["Tank"] = "Tank", ["Healer"] = "Healer", ["DPS"] = "DPS",
 
   -- Calendar

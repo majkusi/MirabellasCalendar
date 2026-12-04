@@ -41,7 +41,7 @@ function T.it(name, fn)
   end
 end
 
-for _, spec in ipairs({ "util_spec", "recurrence_spec", "signups_spec", "model_spec" }) do
+for _, spec in ipairs({ "util_spec", "recurrence_spec", "signups_spec", "model_spec", "activities_spec" }) do
   local chunk = assert(loadfile("tests/" .. spec .. ".lua"))
   chunk(T, ns)
 end

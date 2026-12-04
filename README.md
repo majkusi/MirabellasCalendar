@@ -29,8 +29,9 @@ players who don't have the addon.
 | Force a sync | `/mcal sync` |
 
 ### Events
-- Types: raid, dungeon, battleground, world PvP, other. WoW: Forever raids and dungeons
-  are preset with their size and default role limits. *Custom* lets you fill in anything.
+- Types: raid, dungeon, battleground, PvP, other. WoW: Forever raids and dungeons
+  are preset with their size and default role limits (Upper Blackrock Spire is 10 players).
+  Choosing *PvP* presets a 10-player PvP event. *Custom* lets you fill in anything.
 - Repeat: one-time, daily, weekly (pick weekdays, every N weeks), monthly
   (same day, or the same weekday, e.g. "2nd Thursday"). A series can end on a date,
   after N times, or never.

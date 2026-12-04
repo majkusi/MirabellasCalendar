@@ -14,6 +14,8 @@ local LIST = {
   { id = "onyxia",    cat = "raid", name = "Onyxia's Lair",  size = 40, caps = caps(4, 10, 26) },
   -- Battlegrounds
   { id = "darkspear", cat = "bg",   name = "Darkspear Islands", size = 0, caps = caps(0, 0, 0) },
+  -- PvP (selected automatically when the PvP type is chosen)
+  { id = "pvp",       cat = "pvp",  name = "PvP event",      size = 10, caps = caps(0, 0, 0), default = true },
 }
 
 local DUNGEONS = {
@@ -51,7 +53,7 @@ local DUNGEONS = {
   { "stratmain", "Stratholme Main Gate", 58, 60 },
   { "stratservice", "Stratholme Service Gate", 58, 60 },
   { "scholo", "Scholomance", 58, 60 },
-  { "ubrs", "Upper Blackrock Spire", 59, 60 },
+  { "ubrs", "Upper Blackrock Spire", 59, 60, 10 },
 }
 
 for _, d in ipairs(DUNGEONS) do
@@ -74,10 +76,20 @@ function A.ForCategory(cat)
   return out
 end
 
-function A.Label(a)
-  if a.minLevel then return string.format("%s (%d-%d)", a.name, a.minLevel, a.maxLevel) end
-  if a.size and a.size > 0 then return string.format("%s (%d)", a.name, a.size) end
-  return a.name
+-- The preset picked automatically when a category is chosen, if any
+function A.Default(cat)
+  for _, a in ipairs(LIST) do if a.cat == cat and a.default then return a end end
+end
+
+-- tr: optional translation function for the name
+function A.Label(a, tr)
+  local name = tr and tr(a.name) or a.name
+  if a.minLevel then
+    if a.size ~= 5 then return string.format("%s (%d-%d, %d)", name, a.minLevel, a.maxLevel, a.size) end
+    return string.format("%s (%d-%d)", name, a.minLevel, a.maxLevel)
+  end
+  if a.size and a.size > 0 then return string.format("%s (%d)", name, a.size) end
+  return name
 end
 
 return A

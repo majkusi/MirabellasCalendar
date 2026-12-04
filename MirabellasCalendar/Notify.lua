@@ -16,7 +16,7 @@ local function opt(k) return MC.db.profile.notify[k] end
 Notify.CAT_COLORS = {
   raid = "ffff8000", dungeon = "ff4fa3ff", bg = "ffff4040", pvp = "ffc070ff", other = "ffcccccc",
 }
-Notify.CAT_LABELS = { raid = "Raid", dungeon = "Dungeon", bg = "Battleground", pvp = "World PvP", other = "Other" }
+Notify.CAT_LABELS = { raid = "Raid", dungeon = "Dungeon", bg = "Battleground", pvp = "PvP", other = "Other" }
 
 function Notify:CatText(cat)
   return "|c" .. (self.CAT_COLORS[cat] or "ffffffff") .. L[self.CAT_LABELS[cat] or "Other"] .. "|r"

@@ -19,7 +19,7 @@ end
 local function activityList(cat)
   local list, order = { custom = L["Custom"] }, {}
   for _, a in ipairs(A.ForCategory(cat)) do
-    list[a.id] = A.Label(a)
+    list[a.id] = A.Label(a, function(n) return L[n] end)
     order[#order + 1] = a.id
   end
   order[#order + 1] = "custom"
@@ -156,10 +156,11 @@ function Editor:Open(eventId, day)
         v.caps[role] = a.caps[role]
         s:SetValue(a.caps[role])
       end
+      local name = L[a.name]
       if v.title == "" or widgets.autoTitle == v.title then
-        v.title = a.name
-        widgets.autoTitle = a.name
-        title:SetText(a.name)
+        v.title = name
+        widgets.autoTitle = name
+        title:SetText(name)
       end
     end
   end
@@ -172,6 +173,8 @@ function Editor:Open(eventId, day)
   cat:SetCallback("OnValueChanged", function(_, _, key)
     v.cat = key
     v.act = nil
+    local def = A.Default(key)
+    if def then applyActivity(def.id) end
     refreshActivities()
   end)
   act:SetCallback("OnValueChanged", function(_, _, key) applyActivity(key) end)
