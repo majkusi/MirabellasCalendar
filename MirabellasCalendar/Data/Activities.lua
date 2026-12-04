@@ -56,11 +56,15 @@ local DUNGEONS = {
   { "ubrs", "Upper Blackrock Spire", 59, 60, 10 },
 }
 
+-- Dungeons from this minimum level up are listed under "Endgame" in the editor.
+A.ENDGAME_MIN_LEVEL = 50
+
 for _, d in ipairs(DUNGEONS) do
   local size = d[5] or 5
   LIST[#LIST + 1] = {
     id = d[1], cat = "dungeon", name = d[2], minLevel = d[3], maxLevel = d[4],
     size = size, caps = size == 5 and caps(1, 1, 3) or caps(2, 2, 6),
+    endgame = d[3] >= A.ENDGAME_MIN_LEVEL,
   }
 end
 
@@ -68,6 +72,20 @@ local BY_ID = {}
 for _, a in ipairs(LIST) do BY_ID[a.id] = a end
 
 function A.Get(id) return id and BY_ID[id] end
+
+-- Activities of one category split into sections, in display order:
+-- { { title = "Endgame"|"Leveling"|nil, items = {...} }, ... }
+-- Only dungeons are split; other categories return one untitled section.
+function A.Sections(cat)
+  local all = A.ForCategory(cat)
+  if cat ~= "dungeon" then return { { items = all } } end
+  local endgame, leveling = {}, {}
+  for _, a in ipairs(all) do
+    local t = a.endgame and endgame or leveling
+    t[#t + 1] = a
+  end
+  return { { title = "Endgame", items = endgame }, { title = "Leveling", items = leveling } }
+end
 
 -- Activities of one category, in list order
 function A.ForCategory(cat)

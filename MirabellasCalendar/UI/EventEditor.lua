@@ -16,14 +16,17 @@ local function categoryList()
   return list, order
 end
 
-local function activityList(cat)
-  local list, order = { custom = L["Custom"] }, {}
-  for _, a in ipairs(A.ForCategory(cat)) do
-    list[a.id] = A.Label(a, function(n) return L[n] end)
-    order[#order + 1] = a.id
+-- Fills the activity dropdown; dungeons get "Endgame" / "Leveling" header rows.
+local function fillActivities(dropdown, cat)
+  local tr = function(n) return L[n] end
+  dropdown:SetList({}, {})
+  for i, sec in ipairs(A.Sections(cat)) do
+    if sec.title and #sec.items > 0 then
+      dropdown:AddItem("_header" .. i, "|cffffd100" .. L[sec.title] .. "|r", "Dropdown-Item-Header")
+    end
+    for _, a in ipairs(sec.items) do dropdown:AddItem(a.id, A.Label(a, tr)) end
   end
-  order[#order + 1] = "custom"
-  return list, order
+  dropdown:AddItem("custom", L["Custom"])
 end
 
 local function groupList()
@@ -166,7 +169,7 @@ function Editor:Open(eventId, day)
   end
 
   local function refreshActivities()
-    act:SetList(activityList(v.cat))
+    fillActivities(act, v.cat)
     act:SetValue(v.act or "custom")
   end
   refreshActivities()
@@ -178,6 +181,7 @@ function Editor:Open(eventId, day)
     refreshActivities()
   end)
   act:SetCallback("OnValueChanged", function(_, _, key) applyActivity(key) end)
+  Editor.widgets = { title = title, cat = cat, act = act, size = size } -- for tests
 
   -- Recurrence
   local head = add(AceGUI:Create("Heading"), "full")

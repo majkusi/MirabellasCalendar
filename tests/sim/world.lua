@@ -68,7 +68,7 @@ local FrameMT = {
       if k:match("^Create") then
         return function(self) return World.NewFrame(rawget(self, "_client")) end
       elseif k == "GetText" then
-        return function() return "" end
+        return function(self) return rawget(self, "_text") or "" end
       elseif k:match("^Get.*Texture$") or k:match("^Get.*FontString$") or k:match("^GetParent")
         or k:match("^Get.*Frame$") or k:match("^Get.*Object$") then
         return function(self) return World.NewFrame(rawget(self, "_client")) end
@@ -82,6 +82,8 @@ local FrameMT = {
   end,
 }
 
+function FrameMethods:SetText(t) rawset(self, "_text", t ~= nil and tostring(t) or nil) end
+function FrameMethods:SetFormattedText(fmt, ...) self:SetText(string.format(fmt, ...)) end
 function FrameMethods:SetScript(name, fn) self._scripts[name] = fn end
 function FrameMethods:GetScript(name) return self._scripts[name] end
 function FrameMethods:HookScript(name, fn)

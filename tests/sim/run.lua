@@ -255,6 +255,30 @@ end
 local U = frank.ns.UI
 ui(frank, "main", function() U.Main:Toggle(); U.Main:ShiftMonth(1); U.Main:GoToday() end)
 ui(frank, "editor new", function() U.Editor:Open(nil, today(frank) + 3) end)
+local function itemTexts(dd)
+  local out = {}
+  for _, it in ipairs(dd.pullout.items) do out[#out + 1] = it.type .. "=" .. (it.text:GetText() or "") end
+  return out
+end
+ui(frank, "editor dungeon sections", function()
+  local w = U.Editor.widgets
+  w.cat:Fire("OnValueChanged", "dungeon")
+  local items = itemTexts(w.act)
+  local firstHeader, levelHeader, ubrs, rfc
+  for i, t in ipairs(items) do
+    if t:find("Header=.*Endgame") then firstHeader = i end
+    if t:find("Header=.*Leveling") then levelHeader = i end
+    if t:find("Upper Blackrock Spire") then ubrs = i end
+    if t:find("Ragefire Chasm") then rfc = i end
+  end
+  check(firstHeader == 1 and ubrs and levelHeader and ubrs < levelHeader and rfc > levelHeader,
+    "dungeon list: Endgame header, endgame dungeons, then Leveling header")
+  w.act:Fire("OnValueChanged", "ubrs")
+  check(w.size:GetValue() == 10, "choosing UBRS sets 10 players")
+  w.cat:Fire("OnValueChanged", "pvp")
+  check(w.size:GetValue() == 10 and w.act:GetValue() == "pvp" and w.title:GetText() == "PvP event",
+    "choosing PvP presets a 10-player PvP event")
+end)
 ui(frank, "editor edit", function() U.Editor:Open(ev.id) end)
 ui(frank, "detail", function() U.Detail:Open(ev.id, day) end)
 ui(frank, "detail refresh", function() U.Detail:Refresh() end)
