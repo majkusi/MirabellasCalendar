@@ -1,0 +1,34 @@
+## Interface: 16001
+## Title: Mirabella's Calendar
+## Notes: Guild, community and friends event calendar: raids, dungeons, battlegrounds, sign-ups, reminders.
+## Notes-plPL: Kalendarz wydarzeń dla gildii i znajomych: rajdy, dungeony, battlegroundy, zapisy, przypomnienia.
+## Author: majkusi
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_Note_06
+## SavedVariables: MirabellasCalendarDB
+
+embeds.xml
+
+Locales\Locales.lua
+Locales\plPL.lua
+
+Data\Util.lua
+Data\Recurrence.lua
+Data\Signups.lua
+Data\Model.lua
+Data\Activities.lua
+
+Core.lua
+Store.lua
+Groups.lua
+Comm.lua
+Notify.lua
+Reminders.lua
+Invite.lua
+
+UI\Common.lua
+UI\MainFrame.lua
+UI\EventEditor.lua
+UI\EventDetail.lua
+UI\GroupsPanel.lua
+UI\Options.lua

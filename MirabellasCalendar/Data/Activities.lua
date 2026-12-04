@@ -1,0 +1,83 @@
+-- Activity presets for WoW: Forever (source: warcraft.wiki.gg/wiki/WoW_Forever, Dec 2026).
+-- Sizes and role caps are only defaults; every field can be changed in the editor.
+-- New content (2027 roadmap raids/dungeons): just append entries here.
+local _, ns = ...
+local A = {}
+ns.Activities = A
+
+local function caps(t, h, d) return { tank = t, heal = h, dps = d } end
+
+local LIST = {
+  -- Raids
+  { id = "barrow",    cat = "raid", name = "Barrow Deeps",   size = 10, caps = caps(2, 2, 6) },
+  { id = "hyjal",     cat = "raid", name = "Hyjal Summit",   size = 20, caps = caps(2, 5, 13) },
+  { id = "onyxia",    cat = "raid", name = "Onyxia's Lair",  size = 40, caps = caps(4, 10, 26) },
+  -- Battlegrounds
+  { id = "darkspear", cat = "bg",   name = "Darkspear Islands", size = 0, caps = caps(0, 0, 0) },
+}
+
+local DUNGEONS = {
+  { "hallthanes", "Hall of Thanes", 13, 20 },
+  { "rfc", "Ragefire Chasm", 13, 19 },
+  { "lordaeron", "Ruins of Lordaeron", 15, 22 },
+  { "wc", "Wailing Caverns", 15, 24 },
+  { "dm", "Deadmines", 17, 26 },
+  { "sfk", "Shadowfang Keep", 20, 30 },
+  { "stocks", "Stormwind Stockades", 24, 32 },
+  { "bfd", "Blackfathom Deeps", 24, 32 },
+  { "excavation", "Excavation Site: Wetlands", 26, 33 },
+  { "dalaran", "City of Dalaran", 28, 35 },
+  { "rfk", "Razorfen Kraul", 29, 38 },
+  { "gnomer", "Gnomeregan", 29, 38 },
+  { "smgy", "Scarlet Graveyard", 30, 38 },
+  { "smlib", "Scarlet Library", 33, 41 },
+  { "drowned", "The Drowned City", 35, 42 },
+  { "smarm", "Scarlet Armory", 36, 44 },
+  { "rfd", "Razorfen Downs", 37, 46 },
+  { "smcath", "Scarlet Cathedral", 38, 46 },
+  { "kroldok", "Krol'dok Stronghold", 40, 47 },
+  { "ulda", "Uldaman", 41, 51 },
+  { "zf", "Zul'Farrak", 44, 54 },
+  { "mara", "Maraudon", 46, 55 },
+  { "alcaz", "Alcaz Prison", 48, 55 },
+  { "st", "Sunken Temple", 50, 60 },
+  { "brd", "Blackrock Depths", 52, 60 },
+  { "warpwood", "Warpwood Quarter", 54, 60 },
+  { "lbrs", "Lower Blackrock Spire", 55, 60 },
+  { "blackmaw", "Blackmaw Hold", 55, 60 },
+  { "gardens", "Capital Gardens", 56, 60 },
+  { "gordok", "Gordok Commons", 56, 60 },
+  { "shaper", "Shaper's Terrace", 58, 60 },
+  { "stratmain", "Stratholme Main Gate", 58, 60 },
+  { "stratservice", "Stratholme Service Gate", 58, 60 },
+  { "scholo", "Scholomance", 58, 60 },
+  { "ubrs", "Upper Blackrock Spire", 59, 60 },
+}
+
+for _, d in ipairs(DUNGEONS) do
+  local size = d[5] or 5
+  LIST[#LIST + 1] = {
+    id = d[1], cat = "dungeon", name = d[2], minLevel = d[3], maxLevel = d[4],
+    size = size, caps = size == 5 and caps(1, 1, 3) or caps(2, 2, 6),
+  }
+end
+
+local BY_ID = {}
+for _, a in ipairs(LIST) do BY_ID[a.id] = a end
+
+function A.Get(id) return id and BY_ID[id] end
+
+-- Activities of one category, in list order
+function A.ForCategory(cat)
+  local out = {}
+  for _, a in ipairs(LIST) do if a.cat == cat then out[#out + 1] = a end end
+  return out
+end
+
+function A.Label(a)
+  if a.minLevel then return string.format("%s (%d-%d)", a.name, a.minLevel, a.maxLevel) end
+  if a.size and a.size > 0 then return string.format("%s (%d)", a.name, a.size) end
+  return a.name
+end
+
+return A

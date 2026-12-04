@@ -1,0 +1,12 @@
+# Build output (zips are attached to releases, not committed)
+dist/
+*.zip
+
+# macOS / editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
+
+# Local Claude Code settings
+.claude/settings.local.json
