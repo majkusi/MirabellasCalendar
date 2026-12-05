@@ -245,4 +245,12 @@ ns.locales.plPL = {
   ["Without the addon: %d characters"] = "Bez addonu: %d postaci",
   ["Only guild members can see the whole guild."] = "Cala gildie widza tylko jej czlonkowie.",
   ["Nobody - everyone has the addon!"] = "Nikt - wszyscy maja addon!",
+  -- Organizer menu
+  ["(changed by organizer)"] = "(zmienione przez organizatora)",
+  ["%s changed this sign-up."] = "%s zmienil ten zapis.",
+  ["Change role"] = "Zmien role",
+  ["Mark as signed up"] = "Oznacz jako zapisanego",
+  ["Remove from the list"] = "Usun z listy",
+  ["Click a player to change their role or take them off the list."] = "Kliknij gracza, zeby zmienic mu role albo usunac go z listy.",
+  ["Cancel or delete"] = "Odwolanie lub usuniecie",
 }

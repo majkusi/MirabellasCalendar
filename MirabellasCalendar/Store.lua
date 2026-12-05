@@ -213,11 +213,15 @@ function Store:SetSignup(key, status, role, note, as)
   return true
 end
 
--- Organizer removes (or re-adds) someone
-function Store:SetSignupFor(key, player, status)
+-- Organizer changes someone's sign-up.
+-- status: "yes" | "maybe" | "no", "remove" (taken off the list), nil = keep.
+-- role: new role, nil = keep.
+function Store:SetSignupFor(key, player, status, role)
   local old = self:Entries(key)[player]
   local entry = {
-    s = status, r = old and old.r or "dps", c = old and old.c, n = old and old.n,
+    s = status == "remove" and "no" or status or (old and old.s) or "yes",
+    w = status == "remove" or nil,
+    r = role or (old and old.r) or "dps", c = old and old.c, n = old and old.n,
     t = math.max(MC:Now(), old and old.t + 1 or 0), by = MC:Me(),
   }
   if self:ApplySignup(key, player, entry) then

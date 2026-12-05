@@ -1,8 +1,9 @@
 -- Sign-ups for one occurrence: entries[playerFullName] = {
 --   s = "yes" | "maybe" | "no",  r = "tank" | "heal" | "dps",
 --   c = class file (e.g. "WARRIOR"), n = note, t = timestamp, by = who wrote it,
---   w = true: withdrawn because the same person signed up another character
---       (s is "no" so older versions show it as declined; hidden from lists) }
+--   w = true: taken off the list - the same person signed up another character,
+--       or the organizer removed them (s is "no" so older versions show it as
+--       declined; hidden from lists) }
 -- Merge is last-write-wins on t (tie: author name), per player.
 local _, ns = ...
 local S = {}

@@ -7,7 +7,7 @@ UI.Detail = Detail
 
 local window
 local current = { id = nil, day = nil }
-local form = { role = nil, note = nil, removeWho = nil, as = nil }
+local form = { role = nil, note = nil, as = nil }
 
 local function add(parent, w, width)
   if width == "full" then w:SetFullWidth(true) elseif width then w:SetRelativeWidth(width) end
@@ -30,16 +30,99 @@ local function btn(parent, text, width, onClick, disabled)
   return b
 end
 
-local function names(list, withRole)
-  local out = {}
-  for _, p in ipairs(list) do
-    local s = UI.ClassName(p.name, p.e.c)
-    if withRole then s = UI.RoleIcon(p.e.r) .. s end
-    if p.e.n then s = s .. " |cff999999(" .. p.e.n .. ")|r" end
-    if p.e.by ~= p.name then s = s .. " |cff999999[" .. string.format(L["by %s"], U.ShortName(p.e.by)) .. "]|r" end
-    out[#out + 1] = s
+-- Someone else wrote this entry: the organizer or an officer (not the
+-- player's own alt, which counts as the player).
+local function changedByOther(p)
+  return p.e.by ~= p.name and not ns.Alts:Linked(p.e.by, p.name)
+end
+
+local function playerText(p, withRole)
+  local s = "   " .. (withRole and UI.RoleIcon(p.e.r) or "") .. UI.ClassName(p.name, p.e.c)
+  if p.e.n then s = s .. " |cff999999(" .. p.e.n .. ")|r" end
+  if changedByOther(p) then s = s .. " |cff999999" .. L["(changed by organizer)"] .. "|r" end
+  return s
+end
+
+------------------------------------------------------------------------
+-- Organizer menu for one player (click on a name in the list)
+------------------------------------------------------------------------
+local menuWindow
+
+-- Actions: { title, { text, fn } ..., roles = { {text, fn, current} } }
+local function playerActions(key, p)
+  local roles = {}
+  for _, r in ipairs(S.ROLE_ORDER) do
+    roles[#roles + 1] = {
+      text = L[UI.ROLE_LABELS[r]], current = p.e.r == r,
+      fn = function() ns.Store:SetSignupFor(key, p.name, nil, r) end,
+    }
   end
-  return #out > 0 and table.concat(out, ", ") or "|cff777777-|r"
+  local items = {}
+  if p.e.s ~= "yes" then
+    items[#items + 1] = { text = L["Mark as signed up"], fn = function() ns.Store:SetSignupFor(key, p.name, "yes") end }
+  end
+  items[#items + 1] = { text = L["Remove from the list"], fn = function() ns.Store:SetSignupFor(key, p.name, "remove") end }
+  return { title = U.ShortName(p.name), roles = roles, items = items }
+end
+
+Detail._playerActions, Detail._playerText = playerActions, playerText -- for tests
+
+-- Native context menu where available, else a small window with buttons.
+function Detail:ShowPlayerMenu(owner, actions)
+  if MenuUtil and MenuUtil.CreateContextMenu then
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+      root:CreateTitle(actions.title)
+      local sub = root:CreateButton(L["Change role"])
+      for _, r in ipairs(actions.roles) do
+        sub:CreateButton((r.current and "|cff55ff55" or "") .. r.text .. (r.current and "|r" or ""), r.fn)
+      end
+      for _, it in ipairs(actions.items) do root:CreateButton(it.text, it.fn) end
+    end)
+    return
+  end
+  if menuWindow then menuWindow:Hide() end
+  local w = AceGUI:Create("Window")
+  menuWindow = w
+  w:SetTitle(actions.title)
+  w:SetWidth(260)
+  w:SetHeight(150)
+  w:SetLayout("Flow")
+  w:EnableResize(false)
+  w:SetCallback("OnClose", function(win)
+    if menuWindow == win then menuWindow = nil end
+    AceGUI:Release(win)
+  end)
+  local l = AceGUI:Create("Label")
+  l:SetFullWidth(true)
+  l:SetText(L["Change role"] .. ":")
+  w:AddChild(l)
+  for _, r in ipairs(actions.roles) do
+    local b = AceGUI:Create("Button")
+    b:SetText(r.text)
+    b:SetRelativeWidth(0.33)
+    b:SetDisabled(r.current)
+    b:SetCallback("OnClick", function() r.fn(); w:Hide() end)
+    w:AddChild(b)
+  end
+  for _, it in ipairs(actions.items) do
+    local b = AceGUI:Create("Button")
+    b:SetText(it.text)
+    b:SetRelativeWidth(0.5)
+    b:SetCallback("OnClick", function() it.fn(); w:Hide() end)
+    w:AddChild(b)
+  end
+  w.frame:SetFrameStrata("TOOLTIP")
+  w.frame:ClearAllPoints()
+  local x, y
+  if GetCursorPosition then x, y = GetCursorPosition() end
+  local scale = UIParent:GetEffectiveScale()
+  if x and y and scale and scale > 0 then
+    w.frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
+  else
+    w.frame:SetPoint("CENTER", UIParent, "CENTER", 0, 120)
+  end
+  w.frame:Raise()
+  UI.Opaque(w.frame, 4)
 end
 
 local function render()
@@ -173,17 +256,40 @@ local function render()
   btn(scroll, L["Maybe"], 0.33, function() answer("maybe") end, finished)
   btn(scroll, L["Decline"], 0.33, function() answer("no") end, finished)
 
-  -- Roster
+  -- Roster: one player per line; the organizer clicks a name for actions
   local rh = add(scroll, AceGUI:Create("Heading"), "full")
   rh:SetText(L["Roster"])
+  if canEdit then
+    label(scroll, "|cff999999" .. L["Click a player to change their role or take them off the list."] .. "|r")
+  end
+  local function section(title, list, withRole)
+    label(scroll, title)
+    if #list == 0 then label(scroll, "   |cff777777-|r") end
+    for _, p in ipairs(list) do
+      local il = add(scroll, AceGUI:Create("InteractiveLabel"), "full")
+      il:SetText(playerText(p, withRole))
+      if canEdit then
+        il:SetHighlight("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        il:SetCallback("OnClick", function(w) Detail:ShowPlayerMenu(w.frame, playerActions(key, p)) end)
+      end
+      if changedByOther(p) then
+        il:SetCallback("OnEnter", function(w)
+          GameTooltip:SetOwner(w.frame, "ANCHOR_TOPLEFT")
+          GameTooltip:AddLine(string.format(L["%s changed this sign-up."], U.ShortName(p.e.by)), 1, 1, 1)
+          GameTooltip:Show()
+        end)
+        il:SetCallback("OnLeave", function() GameTooltip:Hide() end)
+      end
+    end
+  end
   for _, r in ipairs(S.ROLE_ORDER) do
     local cap = ev.caps[r] or 0
     local count = cap > 0 and string.format("%d/%d", #res.roles[r], cap) or tostring(#res.roles[r])
-    label(scroll, UI.RoleIcon(r, 16) .. " |cffffd100" .. L[UI.ROLE_LABELS[r]] .. " (" .. count .. "):|r " .. names(res.roles[r]))
+    section(UI.RoleIcon(r, 16) .. " |cffffd100" .. L[UI.ROLE_LABELS[r]] .. " (" .. count .. ")|r", res.roles[r])
   end
-  label(scroll, "|cffffcc00" .. L["Bench"] .. " (" .. #res.bench .. "):|r " .. names(res.bench, true))
-  label(scroll, "|cffffcc00" .. L["Maybe"] .. " (" .. #res.maybe .. "):|r " .. names(res.maybe, true))
-  label(scroll, "|cff999999" .. L["Declined"] .. " (" .. #res.no .. "):|r " .. names(res.no))
+  section("|cffffcc00" .. L["Bench"] .. " (" .. #res.bench .. ")|r", res.bench, true)
+  section("|cffffcc00" .. L["Maybe"] .. " (" .. #res.maybe .. ")|r", res.maybe, true)
+  section("|cff999999" .. L["Declined"] .. " (" .. #res.no .. ")|r", res.no)
 
   -- Organizer tools
   if canEdit then
@@ -191,6 +297,9 @@ local function render()
     oh:SetText(L["Organizer"])
     btn(scroll, L["Invite signed-up players"], 0.5, function() ns.Invite:Start(ev, day) end)
     btn(scroll, L["Edit event"], 0.5, function() UI.Editor:Open(ev.id) end)
+
+    local dh = add(scroll, AceGUI:Create("Heading"), "full")
+    dh:SetText(L["Cancel or delete"])
     if R.IsRecurring(ev) then
       btn(scroll, L["Cancel this date"], 0.5, function()
         Detail:Confirm(L["Cancel this date only?"], function() ns.Store:CancelOccurrence(ev.id, day) end)
@@ -201,26 +310,6 @@ local function render()
         if ns.Store:DeleteEvent(ev.id) then window:Hide() end
       end)
     end)
-
-    local people, order = {}, {}
-    for name in pairs(entries) do
-      people[name] = U.ShortName(name)
-      order[#order + 1] = name
-    end
-    table.sort(order)
-    if #order > 0 then
-      local who = add(scroll, AceGUI:Create("Dropdown"), 0.5)
-      who:SetLabel(L["Player"])
-      who:SetList(people, order)
-      if form.removeWho and people[form.removeWho] then who:SetValue(form.removeWho) end
-      who:SetCallback("OnValueChanged", function(_, _, k) form.removeWho = k end)
-      btn(scroll, L["Remove from event"], 0.25, function()
-        if form.removeWho then ns.Store:SetSignupFor(key, form.removeWho, "no") end
-      end)
-      btn(scroll, L["Move to confirmed"], 0.25, function()
-        if form.removeWho then ns.Store:SetSignupFor(key, form.removeWho, "yes") end
-      end)
-    end
   end
 end
 
@@ -269,7 +358,7 @@ function Detail:Open(id, day)
   local ev = ns.Store:Get(id)
   if ev and not day then day = R.NextOccurrence(ev, MC:Today(), 400) or ev.startDay end
   if current.id ~= id or current.day ~= day then
-    form.note, form.removeWho = nil, nil
+    form.note = nil
     form.role, form.as = nil, nil
   end
   current.id, current.day = id, day

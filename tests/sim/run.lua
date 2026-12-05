@@ -305,6 +305,67 @@ check((function()
 end)(), "the event no longer waits for Ivo's answer")
 check(not store(ivo):SetSignup(bkey, "yes", "dps", nil, "Bob-ArgentDawn"), "Ivo cannot sign up someone else's character")
 
+section("Organizer menu: change role, mark as signed up, remove from the list")
+local D = frank.ns.UI.Detail
+local fe = store(frank):Entries(bkey)
+check(not D._playerText({ name = WARR, e = fe[WARR] }):find("changed by organizer", 1, true),
+  "an alt's sign-up has no 'changed by organizer' note")
+store(bob):SetSignup(bkey, "yes", "tank")
+W:Run(6)
+local res = frank.ns.Signups.Compute(store(frank):Entries(bkey), brd.caps, brd.size)
+check(#res.bench == 1 and res.bench[1].name == "Bob-ArgentDawn", "Bob is on the bench (tank spot taken)")
+-- Use the menu the way the game does: capture the native context menu
+local captured
+frank.env.MenuUtil = { CreateContextMenu = function(_, gen) captured = gen end }
+local function newDesc()
+  local d = { buttons = {} }
+  function d:CreateTitle(t) self.title = t end
+  function d:CreateButton(t, fn)
+    local b = newDesc(); b.text = t; b.fn = fn
+    self.buttons[#self.buttons + 1] = b
+    return b
+  end
+  return d
+end
+D:ShowPlayerMenu(nil, D._playerActions(bkey, { name = "Bob-ArgentDawn", e = store(frank):Entries(bkey)["Bob-ArgentDawn"] }))
+local root = newDesc()
+captured(nil, root)
+local roleMenu
+for _, b in ipairs(root.buttons) do if b.text == "Change role" then roleMenu = b end end
+check(root.title == "Bob" and roleMenu and #roleMenu.buttons == 3, "menu: title and Change role with 3 roles")
+for _, b in ipairs(roleMenu.buttons) do if b.text == "DPS" then b.fn() end end
+W:Run(6)
+res = bob.ns.Signups.Compute(store(bob):Entries(bkey), brd.caps, brd.size)
+local bobDps = false
+for _, p in ipairs(res.roles.dps) do if p.name == "Bob-ArgentDawn" then bobDps = true end end
+check(bobDps and #res.bench == 0, "changing Bob's role to DPS moved him off the bench (Bob sees it too)")
+local be = store(frank):Entries(bkey)["Bob-ArgentDawn"]
+check(D._playerText({ name = "Bob-ArgentDawn", e = be }):find("changed by organizer", 1, true) ~= nil,
+  "Bob's line notes the organizer's change")
+store(bob):SetSignup(bkey, "maybe", "dps")
+W:Run(6)
+D:ShowPlayerMenu(nil, D._playerActions(bkey, { name = "Bob-ArgentDawn", e = store(frank):Entries(bkey)["Bob-ArgentDawn"] }))
+root = newDesc()
+captured(nil, root)
+for _, b in ipairs(root.buttons) do if b.text == "Mark as signed up" then b.fn() end end
+W:Run(6)
+check(store(bob):Entries(bkey)["Bob-ArgentDawn"].s == "yes", "Mark as signed up")
+D:ShowPlayerMenu(nil, D._playerActions(bkey, { name = "Bob-ArgentDawn", e = store(frank):Entries(bkey)["Bob-ArgentDawn"] }))
+root = newDesc()
+captured(nil, root)
+for _, b in ipairs(root.buttons) do if b.text == "Remove from the list" then b.fn() end end
+W:Run(6)
+res = bob.ns.Signups.Compute(store(bob):Entries(bkey), brd.caps, brd.size)
+check(bob.ns.Signups.PlayerState(res, "Bob-ArgentDawn") == nil and #res.no == 0,
+  "Remove from the list: Bob is gone, not shown as declined")
+frank.env.MenuUtil = nil
+local okWin = pcall(function()
+  D:ShowPlayerMenu(nil, D._playerActions(bkey, { name = WARR, e = store(frank):Entries(bkey)[WARR] }))
+end)
+check(okWin, "without the native menu a small window opens instead")
+local okOpen = pcall(function() D:Open(brd.id, bday) end)
+check(okOpen, "event window with the clickable roster opens")
+
 section("Alts: forged links are rejected")
 local now = bob.MC:Now()
 db(bob).links["Bob-ArgentDawn"] = { a = { ["Frank-ArgentDawn"] = true }, ver = 1, at = now, by = "Bob-ArgentDawn" }
