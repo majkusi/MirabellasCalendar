@@ -1,6 +1,8 @@
 -- Sign-ups for one occurrence: entries[playerFullName] = {
 --   s = "yes" | "maybe" | "no",  r = "tank" | "heal" | "dps",
---   c = class file (e.g. "WARRIOR"), n = note, t = timestamp, by = who wrote it }
+--   c = class file (e.g. "WARRIOR"), n = note, t = timestamp, by = who wrote it,
+--   w = true: withdrawn because the same person signed up another character
+--       (s is "no" so older versions show it as declined; hidden from lists) }
 -- Merge is last-write-wins on t (tie: author name), per player.
 local _, ns = ...
 local S = {}
@@ -25,6 +27,7 @@ function S.ValidEntry(e)
     and type(e.by) == "string"
     and (e.n == nil or (type(e.n) == "string" and #e.n <= 120))
     and (e.c == nil or (type(e.c) == "string" and #e.c <= 20))
+    and (e.w == nil or (e.w == true and e.s == "no"))
 end
 
 -- Returns true if the entry replaced what was stored.
@@ -61,12 +64,15 @@ function S.Compute(entries, caps, size)
   }
   local yes = {}
   for name, e in pairs(entries or {}) do
-    if e.s == "yes" then
-      yes[#yes + 1] = { name = name, e = e }
-    elseif e.s == "maybe" then
-      res.maybe[#res.maybe + 1] = { name = name, e = e }
-    elseif e.s == "no" then
-      res.no[#res.no + 1] = { name = name, e = e }
+    -- withdrawn entries (another character of the same person) are not listed
+    if not e.w then
+      if e.s == "yes" then
+        yes[#yes + 1] = { name = name, e = e }
+      elseif e.s == "maybe" then
+        res.maybe[#res.maybe + 1] = { name = name, e = e }
+      elseif e.s == "no" then
+        res.no[#res.no + 1] = { name = name, e = e }
+      end
     end
   end
   local function byTime(a, b)

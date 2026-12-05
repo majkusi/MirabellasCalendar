@@ -199,13 +199,14 @@ local function build()
 end
 
 local function statusText(o)
-  local e = ns.Store:Entries(o.key)[MC:Me()]
+  local who, e = ns.Store:MyEntry(o.key)
   if not e then return "|cffff5555" .. L["no answer"] .. "|r" end
   local res = ns.Signups.Compute(ns.Store:Entries(o.key), o.ev.caps, o.ev.size)
-  local st = ns.Signups.PlayerState(res, MC:Me())
-  if st == "confirmed" then return "|cff55ff55" .. L["signed up"] .. "|r " .. UI.RoleIcon(e.r) end
-  if st == "bench" then return "|cffffcc00" .. L["bench"] .. "|r " .. UI.RoleIcon(e.r) end
-  if st == "maybe" then return "|cffffcc00" .. L["maybe"] .. "|r" end
+  local st = ns.Signups.PlayerState(res, who)
+  local as = who ~= MC:Me() and (" " .. UI.ClassName(who, e.c)) or ""
+  if st == "confirmed" then return "|cff55ff55" .. L["signed up"] .. "|r " .. UI.RoleIcon(e.r) .. as end
+  if st == "bench" then return "|cffffcc00" .. L["bench"] .. "|r " .. UI.RoleIcon(e.r) .. as end
+  if st == "maybe" then return "|cffffcc00" .. L["maybe"] .. "|r" .. as end
   return "|cff999999" .. L["declined"] .. "|r"
 end
 

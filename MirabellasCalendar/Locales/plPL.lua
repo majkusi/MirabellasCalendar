@@ -217,4 +217,32 @@ ns.locales.plPL = {
   ["Flash the taskbar icon on new events (game in background)"] = "Migajaca ikona na pasku zadan przy nowych wydarzeniach (gra w tle)",
   ["%d new events - open the calendar"] = "%d nowych wydarzen - otworz kalendarz",
   ["Sync now"] = "Synchronizuj teraz",
+  -- Alts
+  ["My characters"] = "Moje postacie",
+  ["Ticked characters are shown to your groups as alts of each other, so you can sign up any of them "
+    .. "from the character you are playing. Each ticked character has to log in once to confirm. "
+    .. "Characters appear here after logging in with the addon."]
+    = "Zaznaczone postacie sa widoczne dla Twoich grup jako alty, wiec mozesz zapisac dowolna z nich "
+    .. "z postaci, na ktorej grasz. Kazda zaznaczona postac musi sie raz zalogowac, zeby to potwierdzic. "
+    .. "Postac pojawia sie tutaj po zalogowaniu z addonem.",
+  ["this character"] = "ta postac",
+  ["confirmed"] = "potwierdzone",
+  ["waiting: log in on this character once"] = "czeka: zaloguj sie raz na te postac",
+  ["also tick the character you are playing"] = "zaznacz tez postac, na ktorej grasz",
+  ["Sign up as"] = "Zapisz jako",
+  ["as %s"] = "jako %s",
+  ["You signed up as %s - log in on that character."] = "Zapisales sie jako %s - przeloguj sie na te postac.",
+  ["%s joined %s as an alt of %s."] = "%s dolaczyl do %s jako alt postaci %s.",
+  -- Members overview
+  ["%d min ago"] = "%d min temu",
+  ["%d h ago"] = "%d godz. temu",
+  ["%d d ago"] = "%d dni temu",
+  ["not in the group"] = "spoza grupy",
+  ["With the addon: %d people (%d characters)"] = "Z addonem: %d osob (%d postaci)",
+  ["Characters joined with + belong to the same person (linked alts)."]
+    = "Postacie polaczone znakiem + naleza do tej samej osoby (powiazane alty).",
+  ["seen %s"] = "widziany %s",
+  ["Without the addon: %d characters"] = "Bez addonu: %d postaci",
+  ["Only guild members can see the whole guild."] = "Cala gildie widza tylko jej czlonkowie.",
+  ["Nobody - everyone has the addon!"] = "Nikt - wszyscy maja addon!",
 }

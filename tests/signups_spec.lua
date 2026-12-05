@@ -50,3 +50,20 @@ T.describe("Signups", function()
     T.ok(f1 ~= S.Fingerprint(entries))
   end)
 end)
+
+T.describe("Signups: withdrawn entries", function()
+  T.it("withdrawn must be a 'no' entry", function()
+    T.ok(S.ValidEntry({ s = "no", w = true, t = 1, by = "A" }))
+    T.ok(not S.ValidEntry({ s = "yes", w = true, t = 1, by = "A" }))
+    T.ok(not S.ValidEntry({ s = "no", w = 1, t = 1, by = "A" }))
+  end)
+  T.it("withdrawn entries are hidden from every list", function()
+    local res = S.Compute({
+      Mage = { s = "no", w = true, r = "dps", t = 1, by = "Mage" },
+      Warrior = { s = "yes", r = "tank", t = 2, by = "Mage" },
+    }, {}, 5)
+    T.eq(#res.roles.tank, 1)
+    T.eq(#res.no, 0)
+    T.eq(S.PlayerState(res, "Mage"), nil)
+  end)
+end)

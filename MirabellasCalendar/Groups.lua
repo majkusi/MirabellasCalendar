@@ -11,6 +11,9 @@ local CHANNEL_PREFIX = "MCal"
 
 Groups.ranks = {}         -- [fullName] = rankIndex (my guild, from the guild roster)
 Groups.ranksLoaded = false
+Groups.guildOffline = {}  -- [fullName] = true  offline according to the last guild roster
+Groups.guildInfo = {}     -- [fullName] = { lv, cl }  from the last guild roster
+Groups.guildScanAt = 0    -- GetTime() of that roster
 Groups.seen = {}          -- [gid] = { [name] = time last heard from }
 Groups.joined = {}        -- [channelName] = true
 
@@ -49,13 +52,20 @@ function Groups:ScanGuildRoster()
   end
   local n = GetNumGuildMembers()
   if not n or n == 0 then return end
-  local ranks = {}
+  local ranks, offline, info = {}, {}, {}
   for i = 1, n do
-    local name, _, rankIndex = GetGuildRosterInfo(i)
+    local name, _, rankIndex, level, _, _, _, _, isOnline, _, classFile = GetGuildRosterInfo(i)
     name = MC:Full(name)
-    if name then ranks[name] = rankIndex end
+    if name then
+      ranks[name] = rankIndex
+      if not isOnline then offline[name] = true end
+      info[name] = { lv = level, cl = classFile }
+    end
   end
   self.ranks = ranks
+  self.guildOffline = offline
+  self.guildInfo = info
+  self.guildScanAt = GetTime()
   self.ranksLoaded = true
   self:EnsureGuildGroup()
   self:ScheduleAdminSnapshot()
@@ -225,12 +235,14 @@ function Groups:MarkOffline(name)
   for _, list in pairs(self.seen) do list[name] = nil end
 end
 
--- Online members of a group (excluding me)
+-- Online members of a group (excluding me). A guildmate the guild roster
+-- reports offline, and who hasn't been heard from since, has logged out.
 function Groups:Online(gid)
   local out = {}
   local now = GetTime()
   for name, t in pairs(self.seen[gid] or {}) do
-    if now - t < ONLINE_WINDOW and self:IsMember(gid, name) then out[#out + 1] = name end
+    local loggedOut = self.guildOffline[name] and t < self.guildScanAt
+    if now - t < ONLINE_WINDOW and not loggedOut and self:IsMember(gid, name) then out[#out + 1] = name end
   end
   table.sort(out)
   return out
@@ -370,6 +382,8 @@ function Groups:RemoveMember(gid, name)
     if r.members then r.members[name] = nil end
     if r.guests then r.guests[name] = nil end
     if r.admins and r.kind == "custom" then r.admins[name] = nil end
+    r.removed = r.removed or {}
+    r.removed[name] = true
   end, name)
 end
 
@@ -445,6 +459,7 @@ function Groups:AcceptJoin(gid, name)
       r.members = r.members or {}
       r.members[name] = true
     end
+    if r.removed then r.removed[name] = nil end
   end)
   if ok then
     if DB().pending[gid] then DB().pending[gid][name] = nil end
@@ -513,9 +528,165 @@ function Groups:OnLeave(gid, name)
         if r.members then r.members[name] = nil end
         if r.guests then r.guests[name] = nil end
         if r.kind == "custom" and r.admins then r.admins[name] = nil end
+        r.removed = r.removed or {}
+        r.removed[name] = true
       end)
     end
   end
+end
+
+------------------------------------------------------------------------
+-- Who uses the addon (shared with the group, see Comm SEEN)
+------------------------------------------------------------------------
+local ADDON_ACTIVE = 30 * 86400   -- "has the addon" = heard from within this time
+local FORGET_PEER = 90 * 86400
+
+function Groups:NotePeer(name, gid, t)
+  if type(name) ~= "string" or #name > 64 then return false end
+  local now = MC:Now()
+  t = t or now
+  if t > now + 60 then return false end
+  local p = DB().peers[name]
+  if not p then
+    p = { t = 0, g = {} }
+    DB().peers[name] = p
+  end
+  local changed = false
+  if t > (p.t or 0) then p.t = t; changed = true end
+  if gid and not p.g[gid] then p.g[gid] = true; changed = true end
+  return changed
+end
+
+function Groups:PrunePeers()
+  local now = MC:Now()
+  for name, p in pairs(DB().peers) do
+    if now - (p.t or 0) > FORGET_PEER then DB().peers[name] = nil end
+  end
+end
+
+-- Peers of a group heard from recently: { [name] = time }
+function Groups:RecentPeers(gid)
+  local out, now = {}, MC:Now()
+  for name, p in pairs(DB().peers) do
+    if now - (p.t or 0) < ADDON_ACTIVE and ((p.g and p.g[gid]) or self:IsMember(gid, name)) then
+      out[name] = p.t
+    end
+  end
+  return out
+end
+
+function Groups:HasAddon(name)
+  if ns.Alts:IsMine(name) then return true end
+  local p = DB().peers[name]
+  return p ~= nil and MC:Now() - (p.t or 0) < ADDON_ACTIVE
+end
+
+function Groups:LastSeen(name)
+  if name == MC:Me() then return MC:Now() end
+  local p = DB().peers[name]
+  return p and p.t
+end
+
+function Groups:IsOnline(gid, name)
+  if name == MC:Me() then return true end
+  if self.ranks[name] ~= nil and self.ranksLoaded and gid == self:MyGuildId() then
+    if not self.guildOffline[name] then return true end
+  end
+  for _, n in ipairs(self:Online(gid)) do if n == name then return true end end
+  return false
+end
+
+-- Everyone in a group, people (characters linked as alts) together:
+-- { withAddon = { person... }, without = { char... } }
+-- person = { chars = { char... }, online, seen }; char = { name, lv, cl, online, member, guest, officer }
+function Groups:Overview(gid)
+  local g = DB().groups[gid]
+  if not g then return { withAddon = {}, without = {} } end
+  local universe = {}
+  if g.kind == "custom" then
+    for n in pairs(g.members or {}) do universe[n] = true end
+  else
+    if gid == self:MyGuildId() and self.ranksLoaded then
+      for n in pairs(self.ranks) do universe[n] = true end
+    else
+      for n in pairs(g.admins or {}) do universe[n] = true end
+      for n, p in pairs(DB().peers) do if p.g and p.g[gid] then universe[n] = true end end
+    end
+    for n in pairs(g.guests or {}) do universe[n] = true end
+  end
+  universe[MC:Me()] = self:AmMember(gid) or nil
+
+  -- Linked alts join their person even when they aren't in the group themselves.
+  local all = {}
+  for n in pairs(universe) do all[n] = true end
+  local Alts = ns.Alts
+  for n in pairs(universe) do
+    local cl = DB().links[n]
+    for alt in pairs(cl and cl.a or {}) do
+      if Alts:Linked(n, alt) then all[alt] = true end
+    end
+  end
+  -- Union-find over confirmed links
+  local parent = {}
+  local function find(x)
+    while parent[x] and parent[x] ~= x do x = parent[x] end
+    return x
+  end
+  for n in pairs(all) do parent[n] = n end
+  for n in pairs(all) do
+    local cl = DB().links[n]
+    for alt in pairs(cl and cl.a or {}) do
+      if all[alt] and Alts:Linked(n, alt) then
+        local a, b = find(n), find(alt)
+        if a ~= b then parent[a < b and b or a] = a < b and a or b end
+      end
+    end
+  end
+
+  local function charInfo(n)
+    local info = self.guildInfo[n] or Alts:Info(n) or {}
+    return {
+      name = n, lv = info.lv, cl = info.cl, online = self:IsOnline(gid, n),
+      member = universe[n] == true, guest = self:IsGuest(gid, n), officer = self:IsAdmin(gid, n),
+    }
+  end
+  local persons = {}
+  for n in pairs(all) do
+    local root = find(n)
+    persons[root] = persons[root] or { chars = {} }
+    table.insert(persons[root].chars, charInfo(n))
+  end
+
+  local out = { withAddon = {}, without = {} }
+  for _, p in pairs(persons) do
+    local has = false
+    for _, c in ipairs(p.chars) do
+      if self:HasAddon(c.name) then has = true end
+      if c.online then p.online = true end
+      local s = self:LastSeen(c.name)
+      if s and s > (p.seen or 0) then p.seen = s end
+    end
+    -- Members first, then the highest level, then by name
+    table.sort(p.chars, function(a, b)
+      if a.member ~= b.member then return a.member end
+      if (a.lv or 0) ~= (b.lv or 0) then return (a.lv or 0) > (b.lv or 0) end
+      return a.name < b.name
+    end)
+    if has then
+      out.withAddon[#out.withAddon + 1] = p
+    else
+      for _, c in ipairs(p.chars) do out.without[#out.without + 1] = c end
+    end
+  end
+  table.sort(out.withAddon, function(a, b)
+    if (a.online or false) ~= (b.online or false) then return a.online == true end
+    return a.chars[1].name < b.chars[1].name
+  end)
+  table.sort(out.without, function(a, b)
+    if a.online ~= b.online then return a.online end
+    return a.name < b.name
+  end)
+  return out
 end
 
 ------------------------------------------------------------------------

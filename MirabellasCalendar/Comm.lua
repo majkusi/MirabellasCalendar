@@ -3,11 +3,13 @@
 --
 -- Messages (AceSerializer -> LibDeflate -> AceComm, prefix MCAL):
 --   PING    {c, hi}        presence on a group's hidden channel (hi = just logged in)
---   HELLO   {g, d}         digest of what I have for group g
---   REQ     {g, e, s, ro}  "send me these events / sign-up keys / the roster"
+--   HELLO   {g, d, fr}     digest of what I have for group g (fr = just logged in)
+--   REQ     {g, e, s, ro, a}  "send me these events / sign-up keys / the roster / alt claims"
 --   EVT     {g, e = {...}} event versions (incl. tombstones)
 --   SIGS    {g, s = {[key] = {[player] = entry}}}
 --   ROSTER  {g, ro}
+--   ALTS    {g, a = {[name] = claim}}  alt claims (see Alts.lua)
+--   SEEN    {g, p = {[name] = time}}   who was heard with the addon recently (to newcomers)
 --   JOINREQ {c, cl, lv}    on the code's channel
 --   JOINRES {ok, c, n, ro} whisper to the requester
 --   JOINCLR {c, n}         a join request was handled (clears other officers' lists)
@@ -35,6 +37,8 @@ local queue = {}          -- messages waiting for chat lockdown to end
 local pendingPush = {}    -- [gid] = { e = {}, s = {}, ro = bool, timer }
 local recentlySent = {}   -- ["e:id:ver" / "s:key"] = GetTime()
 local lastWhisper = {}    -- [name] = GetTime()
+local seenTimer = {}      -- [gid] = timer of a pending SEEN broadcast
+local seenSentAt = {}     -- [gid] = GetTime() a SEEN was last sent / heard on GUILD
 
 local function DB() return MC.db.global end
 
@@ -164,15 +168,24 @@ function Comm:Digest(gid)
       end
     end
   end
+  local people = {}
   for key, entries in pairs(DB().signups) do
     local id, day = M.SplitOccKey(key)
     local ev = id and events[id]
     if ev and ev.g == gid and day and day >= today - 2 and next(entries) then
       d.s[key] = S.Fingerprint(entries)
+      for player, e in pairs(entries) do
+        people[player] = true
+        if e.by then people[e.by] = true end
+      end
     end
   end
   local g = Groups:Get(gid)
   if g and (g.ver or 0) > 0 then d.r = { g.ver, g.at } end
+  for name, cl in pairs(ns.Alts:RelevantClaims(gid, people)) do
+    d.a = d.a or {}
+    d.a[name] = { cl.ver, cl.at }
+  end
   return d
 end
 
@@ -206,17 +219,40 @@ function Comm:SignupsMsg(gid, keys)
   if any then return { t = "SIGS", g = gid, s = out } end
 end
 
+function Comm:ClaimsMsg(gid, names)
+  local out, any = {}, false
+  for name in pairs(names) do
+    local cl = DB().links[name]
+    if cl then
+      out[name] = { a = cl.a, ver = cl.ver, at = cl.at, by = cl.by } -- without local flags
+      any = true
+    end
+  end
+  if any then return { t = "ALTS", g = gid, a = out } end
+end
+
+function Comm:SeenMsg(gid)
+  local p = Groups:RecentPeers(gid)
+  p[MC:Me()] = MC:Now()
+  return { t = "SEEN", g = gid, p = p }
+end
+
 function Comm:RosterMsg(gid)
   local g = Groups:Get(gid)
   if g and (g.ver or 0) > 0 then return { t = "ROSTER", g = gid, ro = g } end
 end
 
--- Sends events/sign-ups/roster to one person (whisper) or the guild channel.
-function Comm:SendData(gid, ids, keys, roster, dist, target)
+-- Sends events/sign-ups/roster/alt claims to one person (whisper) or the guild channel.
+function Comm:SendData(gid, ids, keys, roster, dist, target, alts)
   local prio = "BULK"
   local sent = GetTime()
   if roster then
     local m = self:RosterMsg(gid)
+    if m then self:Send(m, dist, target, prio) end
+  end
+  -- Claims before sign-ups: a sign-up written by an alt needs them.
+  if alts and next(alts) then
+    local m = self:ClaimsMsg(gid, alts)
     if m then self:Send(m, dist, target, prio) end
   end
   if ids and next(ids) then
@@ -239,19 +275,20 @@ end
 
 -- Guild-channel push with duplicate suppression: wait a random moment and
 -- drop whatever someone else broadcast in the meantime.
-function Comm:ScheduleGuildPush(gid, ids, keys, roster)
+function Comm:ScheduleGuildPush(gid, ids, keys, roster, alts)
   local p = pendingPush[gid]
   if not p then
-    p = { e = {}, s = {}, ro = false }
+    p = { e = {}, s = {}, a = {}, ro = false }
     pendingPush[gid] = p
   end
   for id in pairs(ids) do p.e[id] = true end
   for key in pairs(keys) do p.s[key] = true end
+  for name in pairs(alts or {}) do p.a[name] = true end
   p.ro = p.ro or roster
   if p.timer then return end
   p.timer = MC:ScheduleTimer(function()
     pendingPush[gid] = nil
-    self:SendData(gid, p.e, p.s, p.ro, "GUILD")
+    self:SendData(gid, p.e, p.s, p.ro, "GUILD", nil, p.a)
   end, 1 + math.random() * 4)
 end
 
@@ -288,6 +325,7 @@ function H.PING(msg, dist, sender)
   MC:ScheduleTimer(function() Comm:Ping(gid, false) end, 0.5 + math.random() * 2.5)
   if Groups:IsMember(gid, sender) and not amGuildmateOf(gid, sender) and Groups:Elected(gid, sender, 2) then
     MC:ScheduleTimer(function() Comm:SayHelloTo(gid, sender) end, 0.5 + math.random() * 1.5)
+    MC:ScheduleTimer(function() whisper(Comm:SeenMsg(gid), sender, "BULK") end, 3 + math.random() * 2)
   end
 end
 
@@ -315,17 +353,30 @@ function H.HELLO(msg, dist, sender)
   end
   local pushRo = newerPair(mine.r, theirs.r)
   local reqRo = newerPair(theirs.r, mine.r)
+  local ta = type(theirs.a) == "table" and theirs.a or {}
+  local pushA, reqA = {}, {}
+  for name, v in pairs(mine.a or {}) do
+    if newerPair(v, ta[name]) then pushA[name] = true end
+  end
+  for name, v in pairs(ta) do
+    if type(name) == "string" and type(v) == "table" and newerPair(v, (mine.a or {})[name])
+      and not ns.Alts:Info(name) then
+      reqA[#reqA + 1] = name
+    end
+  end
+  local wantSomething = #reqE > 0 or #reqS > 0 or reqRo or #reqA > 0
+  local req = { t = "REQ", g = gid, e = reqE, s = reqS, ro = reqRo, a = #reqA > 0 and reqA or nil }
+
+  if msg.fr and dist == "GUILD" then Comm:ScheduleSeen(gid) end
 
   if dist == "GUILD" then
-    if next(pushE) or next(pushS) or pushRo then Comm:ScheduleGuildPush(gid, pushE, pushS, pushRo) end
-    if (#reqE > 0 or #reqS > 0 or reqRo) and Groups:Elected(gid, sender, 1) then
-      whisper({ t = "REQ", g = gid, e = reqE, s = reqS, ro = reqRo }, sender, "BULK")
+    if next(pushE) or next(pushS) or pushRo or next(pushA) then
+      Comm:ScheduleGuildPush(gid, pushE, pushS, pushRo, pushA)
     end
+    if wantSomething and Groups:Elected(gid, sender, 1) then whisper(req, sender, "BULK") end
   else
-    Comm:SendData(gid, pushE, pushS, pushRo, "WHISPER", sender)
-    if #reqE > 0 or #reqS > 0 or reqRo then
-      whisper({ t = "REQ", g = gid, e = reqE, s = reqS, ro = reqRo }, sender, "BULK")
-    end
+    Comm:SendData(gid, pushE, pushS, pushRo, "WHISPER", sender, pushA)
+    if wantSomething then whisper(req, sender, "BULK") end
   end
 end
 
@@ -347,10 +398,14 @@ function H.REQ(msg, dist, sender)
       keys[key] = true
     end
   end
+  local alts = {}
+  for _, name in ipairs(type(msg.a) == "table" and msg.a or {}) do
+    if type(name) == "string" then alts[name] = true end
+  end
   if viaGuild then
-    Comm:SendData(gid, ids, keys, msg.ro, "GUILD")
+    Comm:SendData(gid, ids, keys, msg.ro, "GUILD", nil, alts)
   else
-    Comm:SendData(gid, ids, keys, msg.ro, "WHISPER", sender)
+    Comm:SendData(gid, ids, keys, msg.ro, "WHISPER", sender, alts)
   end
 end
 
@@ -417,6 +472,52 @@ function H.ROSTER(msg, dist, sender)
   end
 end
 
+function H.ALTS(msg, dist, sender)
+  local gid = msg.g
+  if type(gid) ~= "string" or type(msg.a) ~= "table" then return end
+  if not Groups:AmMember(gid) or not fromMember(gid, sender, dist) then return end
+  Groups:MarkSeen(gid, sender)
+  local relay, any = {}, false
+  for name, cl in pairs(msg.a) do
+    if ns.Alts:ApplyClaim(name, cl, sender) then
+      relay[name] = cl
+      any = true
+    end
+  end
+  if any then Comm:Relay(gid, { t = "ALTS", g = gid, a = relay }, dist, sender) end
+end
+
+-- Someone logged in: whoever is first after a random delay tells the guild
+-- channel who uses the addon; the others hear it and stay quiet.
+function Comm:ScheduleSeen(gid)
+  if seenTimer[gid] or (seenSentAt[gid] and GetTime() - seenSentAt[gid] < 30) then return end
+  seenTimer[gid] = MC:ScheduleTimer(function()
+    seenTimer[gid] = nil
+    seenSentAt[gid] = GetTime()
+    self:Send(self:SeenMsg(gid), "GUILD", nil, "BULK")
+  end, 2 + math.random() * 6)
+end
+
+function H.SEEN(msg, dist, sender)
+  local gid = msg.g
+  if type(gid) ~= "string" or type(msg.p) ~= "table" then return end
+  if not Groups:AmMember(gid) or not fromMember(gid, sender, dist) then return end
+  if dist == "GUILD" then
+    seenSentAt[gid] = GetTime()
+    if seenTimer[gid] then
+      MC:CancelTimer(seenTimer[gid])
+      seenTimer[gid] = nil
+    end
+  end
+  local n, changed = 0, false
+  for name, t in pairs(msg.p) do
+    n = n + 1
+    if n > 1000 then break end
+    if type(t) == "number" and name ~= MC:Me() and Groups:NotePeer(name, gid, t) then changed = true end
+  end
+  if changed then MC:Fire("MC_DATA_CHANGED", "peers") end
+end
+
 function H.JOINREQ(msg, dist, sender)
   if dist ~= "CHANNEL" or type(msg.c) ~= "string" then return end
   Groups:OnJoinRequest(msg.c, sender, {
@@ -447,6 +548,13 @@ function Comm:OnCommReceived(prefix, data, dist, sender)
   if not sender or sender == MC:Me() then return end
   local msg = decode(data)
   if not msg or type(msg.t) ~= "string" then return end
+  -- Remember who uses the addon (and in which group)
+  local gid = type(msg.g) == "string" and msg.g or (type(msg.c) == "string" and Groups:GroupByCode(msg.c)) or nil
+  if gid and not Groups:AmMember(gid) then gid = nil end
+  local p = DB().peers[sender]
+  local isNew = not p or (gid and not p.g[gid])
+  Groups:NotePeer(sender, gid)
+  if isNew then MC:Fire("MC_DATA_CHANGED", "peers") end
   local h = H[msg.t]
   if h then
     local ok, err = pcall(h, msg, dist, sender)
@@ -466,6 +574,11 @@ function Comm:PublishSignup(key, player, entry)
   local ev = DB().events[id]
   if not ev then return end
   self:Publish(ev.g, { t = "SIGS", g = ev.g, s = { [key] = { [player] = entry } } })
+end
+
+function Comm:PublishClaims(gid, names)
+  local m = self:ClaimsMsg(gid, names)
+  if m then self:Publish(gid, m) end
 end
 
 function Comm:PublishRoster(gid, extraTarget)
@@ -491,7 +604,7 @@ function Comm:SayHello(gid)
   local g = Groups:Get(gid)
   if not g or not Groups:AmMember(gid) then return end
   if g.kind == "guild" and amGuildmate(gid) then
-    self:Send({ t = "HELLO", g = gid, d = self:Digest(gid) }, "GUILD", nil, "BULK")
+    self:Send({ t = "HELLO", g = gid, d = self:Digest(gid), fr = true }, "GUILD", nil, "BULK")
   end
   self:Ping(gid, true)
 end
@@ -505,8 +618,12 @@ function Comm:SyncAll(fresh)
       if g.kind == "guild" and amGuildmate(g.id) then
         self:Send({ t = "HELLO", g = g.id, d = self:Digest(g.id) }, "GUILD", nil, "BULK")
       else
+        -- Two random online members, so one who already logged out can't stall it.
         local online = Groups:Online(g.id)
-        if #online > 0 then self:SayHelloTo(g.id, online[math.random(#online)]) end
+        for _ = 1, math.min(2, #online) do
+          local name = table.remove(online, math.random(#online))
+          self:SayHelloTo(g.id, name)
+        end
       end
       self:Ping(g.id, false)
     end

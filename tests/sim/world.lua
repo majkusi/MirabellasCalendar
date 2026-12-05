@@ -155,7 +155,7 @@ function World:Login(name, opts)
   local c = setmetatable({
     world = self, name = name, full = name .. "-" .. REALM_NORM, online = true,
     frames = {}, chat = {}, chanIds = {}, nextChan = 1, lockdown = false,
-    guild = opts.guild, rank = opts.rank or 5, class = opts.class or "WARRIOR",
+    guild = opts.guild, rank = opts.rank or 5, class = opts.class or "WARRIOR", level = opts.level or 60,
   }, Client)
   for i, old in ipairs(self.clients) do
     if old.name == name then table.remove(self.clients, i) break end
@@ -164,7 +164,7 @@ function World:Login(name, opts)
   if c.guild then
     local g = self.guilds[c.guild] or { members = {} }
     self.guilds[c.guild] = g
-    g.members[c.full] = { rank = c.rank, class = c.class }
+    g.members[c.full] = { rank = c.rank, class = c.class, level = c.level }
   end
 
   -- Template-created child frames (e.g. "AceGUI30DropDown1Middle") appear on demand.
@@ -408,7 +408,7 @@ function World:InstallAPI(c, env)
   env.GameFontNormalSmall, env.GameFontHighlightSmall, env.GameFontNormalLarge = {}, {}, {}
   env.UnitClass = function() return c.class, c.class, 1 end
   env.UnitRace = function() return "Human", "Human", 1 end
-  env.UnitLevel = function() return 60 end
+  env.UnitLevel = function() return c.level end
   env.UnitFactionGroup = function() return "Alliance", "Alliance" end
   env.GetLocale = function() return "enUS" end
   env.GetCurrentRegion = function() return 3 end
@@ -428,7 +428,9 @@ function World:InstallAPI(c, env)
     local list = {}
     local g = c.guild and world.guilds[c.guild]
     if g then
-      for full, m in pairs(g.members) do list[#list + 1] = { full = full, rank = m.rank, class = m.class } end
+      for full, m in pairs(g.members) do
+        list[#list + 1] = { full = full, rank = m.rank, class = m.class, level = m.level }
+      end
       table.sort(list, function(a, b) return a.full < b.full end)
     end
     return list
@@ -438,7 +440,7 @@ function World:InstallAPI(c, env)
   env.GetNumGuildMembers = function() return #roster() end
   env.GetGuildRosterInfo = function(i)
     local m = roster()[i]
-    if m then return m.full, "Rank" .. m.rank, m.rank, 60, m.class, "", "", "", world:FindOnline(m.full) ~= nil, 0, m.class end
+    if m then return m.full, "Rank" .. m.rank, m.rank, m.level or 60, m.class, "", "", "", world:FindOnline(m.full) ~= nil, 0, m.class end
   end
   env.GuildControlGetNumRanks = function() return 6 end
   env.GuildControlGetRankName = function(i) return "Rank" .. (i - 1) end

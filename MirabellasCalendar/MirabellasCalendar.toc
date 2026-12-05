@@ -21,6 +21,7 @@ Data\Activities.lua
 Core.lua
 Store.lua
 Groups.lua
+Alts.lua
 Comm.lua
 Notify.lua
 Reminders.lua

@@ -48,6 +48,21 @@ players who don't have the addon.
 - **Invite signed-up players** invites all confirmed players and turns the party
   into a raid when needed.
 
+### Alts (signing up another of your characters)
+- In the settings (**Options**, section *My characters*), tick the characters you want
+  to share as alts. A character appears there after you log in on it once with the addon.
+- Each ticked character has to log in once more to confirm the link. The list shows
+  *confirmed* or *waiting: log in on this character once*. A link counts only when both
+  characters have confirmed it, so nobody can link a character from another account.
+- Then the event window has a **Sign up as** choice: e.g. sign up your level 60 warrior
+  while playing your mage. Characters below the dungeon's level are greyed out.
+- One person keeps one spot: signing up another of your characters takes the previous
+  one off that date.
+- Reminders show on every linked character ("you signed up as ..., log in on that character").
+- Accepted guests (and members of custom groups) can link alts too: an officer's addon
+  adds the confirmed alt automatically. An officer can still remove it, and it won't be re-added.
+- Your groups can see which characters are your alts. Only ticked characters are shared.
+
 ### Permissions
 - Anyone in a group can create events.
 - Only the creator and officers can edit, cancel or delete an event.
@@ -63,6 +78,12 @@ players who don't have the addon.
 - People from outside the guild who are accepted become **permanent guests** of the
   guild group. They see guild events until an officer removes them.
 - An officer can generate a new code at any time; the old one stops working.
+- The **Members** tab (in *Groups*) shows everyone in the group, for every member to see:
+  - **With the addon:** one line per person, with their linked alts joined by **+**,
+    online status, or when they were last seen with the addon (within 30 days).
+  - **Without the addon:** guild members who haven't been seen with the addon.
+    Only guild members see this part (guests can't read the guild roster).
+  - Who has the addon is shared between players, so someone who just logged in sees it too.
 
 ### Notifications (each can be switched on or off in the settings)
 - Chat message with a clickable **[Open]** link

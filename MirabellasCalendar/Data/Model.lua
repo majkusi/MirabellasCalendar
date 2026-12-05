@@ -12,6 +12,7 @@
 --   id, kind ("guild"|"custom"), name, guild (guild name, kind=guild),
 --   code (join code or nil), admins = {[name]=true}, members = {[name]=true} (custom),
 --   guests = {[name]=true} (guild), adminRank (guild: ranks 0..adminRank are officers),
+--   removed = {[name]=true} (removed or left: never re-added automatically as an alt),
 --   ver, at, by
 -- }
 local _, ns = ...
@@ -134,6 +135,7 @@ function M.ValidateRoster(g)
   if not nameSet(g.admins, 200) then return false, "admins" end
   if not nameSet(g.members, 500) then return false, "members" end
   if not nameSet(g.guests, 500) then return false, "guests" end
+  if not nameSet(g.removed, 500) then return false, "removed" end
   if g.adminRank ~= nil and not isInt(g.adminRank, 0, 9) then return false, "adminRank" end
   if not isInt(g.ver, 1, 1e9) then return false, "ver" end
   if not isInt(g.at, 0, 4e9) then return false, "at" end

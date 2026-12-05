@@ -18,8 +18,44 @@ local function toggle(order, key, name, desc)
   }
 end
 
+local STATUS = {
+  me = "|cff999999%s|r", ok = "|cff55ff55%s|r", login = "|cffffcc00%s|r", shareme = "|cffffcc00%s|r",
+}
+local STATUS_TEXT = {
+  me = "this character", ok = "confirmed",
+  login = "waiting: log in on this character once",
+  shareme = "also tick the character you are playing",
+}
+
+local CHARS_HELP = "Ticked characters are shown to your groups as alts of each other, so you can sign up any of them "
+      .. "from the character you are playing. Each ticked character has to log in once to confirm. "
+      .. "Characters appear here after logging in with the addon."
+
+-- "My characters": tick the characters to share as alts
+local function addCharacters(args)
+  args.charsHeader = { type = "header", order = 40, name = T("My characters") }
+  args.charsDesc = {
+    type = "description", order = 41, fontSize = "medium",
+    name = T(CHARS_HELP),
+  }
+  for i, name in ipairs(ns.Alts:AccountChars()) do
+    args["char" .. i] = {
+      type = "toggle", order = 42 + i * 0.01, width = "full",
+      name = function()
+        local info = ns.Alts:Info(name) or {}
+        local st = ns.Alts:Status(name)
+        local s = ns.UI.ClassName(name, info.cl) .. (info.lv and ("  " .. info.lv) or "")
+        if STATUS[st] then s = s .. "  -  " .. string.format(STATUS[st], L[STATUS_TEXT[st]]) end
+        return s
+      end,
+      get = function() local info = ns.Alts:Info(name); return info and info.share == true end,
+      set = function(_, v) ns.Alts:SetShared(name, v) end,
+    }
+  end
+end
+
 local function buildOptions()
-  return {
+  local opts = {
     type = "group",
     name = MC.TITLE,
     args = {
@@ -65,6 +101,8 @@ local function buildOptions()
       },
     },
   }
+  if MC.db then addCharacters(opts.args) end
+  return opts
 end
 
 function Options:Register()
@@ -72,6 +110,10 @@ function Options:Register()
   local dialog = LibStub("AceConfigDialog-3.0")
   dialog:SetDefaultSize(ADDON, 520, 480)
   dialog:AddToBlizOptions(ADDON, MC.TITLE)
+  -- Alt confirmations can arrive while the window is open.
+  MC:On("MC_DATA_CHANGED", function(what)
+    if what == "alts" then LibStub("AceConfigRegistry-3.0"):NotifyChange(ADDON) end
+  end)
 end
 
 function Options:Open()

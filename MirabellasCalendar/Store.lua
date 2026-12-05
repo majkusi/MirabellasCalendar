@@ -82,8 +82,10 @@ function Store:ApplySignup(key, player, entry)
   local ev = id and self:Get(id)
   if not ev or type(player) ~= "string" or #player > 64 then return false end
   if not S.ValidEntry(entry) then return false end
-  -- Only the player themselves, the creator or a group officer may write it.
-  if entry.by ~= player and not M.CanEdit(ev, entry.by, function(n) return ns.Groups:IsAdmin(ev.g, n) end) then
+  -- Only the player themselves, their confirmed alt, the creator or a group
+  -- officer may write it.
+  if entry.by ~= player and not ns.Alts:Linked(entry.by, player)
+    and not M.CanEdit(ev, entry.by, function(n) return ns.Groups:IsAdmin(ev.g, n) end) then
     return false
   end
   local list = G().signups[key]
@@ -159,24 +161,56 @@ function Store:CancelOccurrence(id, day)
   return self:SaveEvent({ exceptions = ex }, id, true) ~= nil
 end
 
--- Sets the local player's own sign-up
-function Store:SetSignup(key, status, role, note)
+-- My sign-up for an occurrence across my characters (me and confirmed alts):
+-- returns name, entry. An active answer (yes / maybe) wins over a "no".
+function Store:MyEntry(key)
+  local entries = self:Entries(key)
+  local declined
+  for _, name in ipairs(ns.Alts:Mine()) do
+    local e = entries[name]
+    if e and not e.w then
+      if e.s ~= "no" then return name, e end
+      declined = declined or name
+    end
+  end
+  if declined then return declined, entries[declined] end
+end
+
+-- Sets my own sign-up, or (as = name) one of my confirmed alts'.
+-- One person keeps one spot: my other characters' entries are withdrawn.
+function Store:SetSignup(key, status, role, note, as)
   local me = MC:Me()
-  local old = self:Entries(key)[me]
-  local _, classFile = UnitClass("player")
+  as = as or me
+  if not ns.Alts:IsMine(as) then return false end
+  local old = self:Entries(key)[as]
+  local classFile
+  if as == me then
+    classFile = select(2, UnitClass("player"))
+  else
+    local info = ns.Alts:Info(as)
+    classFile = info and info.cl or (old and old.c)
+  end
   local entry = {
     s = status, r = role, c = classFile,
     n = (note and note ~= "") and note:sub(1, 120) or nil,
     t = math.max(MC:Now(), old and old.t + 1 or 0),
     by = me,
   }
-  if self:ApplySignup(key, me, entry) then
-    MC.db.char.answered[key] = true
-    ns.Notify:MarkViewed(M.SplitOccKey(key))
-    ns.Comm:PublishSignup(key, me, entry)
-    return true
+  if not self:ApplySignup(key, as, entry) then return false end
+  MC.db.char.answered[key] = true
+  ns.Notify:MarkViewed(M.SplitOccKey(key))
+  local ev = self:Get(M.SplitOccKey(key))
+  -- Others need both claims to accept a sign-up written for an alt.
+  if as ~= me and ev then ns.Comm:PublishClaims(ev.g, { [me] = true, [as] = true }) end
+  ns.Comm:PublishSignup(key, as, entry)
+  for _, other in ipairs(ns.Alts:Mine()) do
+    local e = self:Entries(key)[other]
+    if other ~= as and e and not e.w then
+      local w = { s = "no", w = true, r = e.r, c = e.c, t = math.max(MC:Now(), e.t + 1), by = me }
+      if self:ApplySignup(key, other, w) then ns.Comm:PublishSignup(key, other, w) end
+    end
   end
-  return false
+  return true
 end
 
 -- Organizer removes (or re-adds) someone
@@ -219,11 +253,10 @@ end
 -- Upcoming occurrences without an answer from me (for the minimap counter)
 function Store:Unanswered(days)
   local today = MC:Today()
-  local me = MC:Me()
   local nowEpoch = MC:Now()
   local n, list = 0, {}
   for _, o in ipairs(self:Occurrences(today, today + (days or 14))) do
-    if not self:Entries(o.key)[me] and not MC.db.char.answered[o.key]
+    if not self:MyEntry(o.key) and not MC.db.char.answered[o.key]
       and MC:OccStart(o.ev, o.day) > nowEpoch then
       n = n + 1
       list[#list + 1] = o

@@ -1,5 +1,7 @@
 -- Groups window: pick a group, share/regenerate its code, handle join
 -- requests, manage members/guests/officers, create or join groups.
+-- The "Members" tab lists everyone in the group: who uses the addon (with
+-- their linked alts on one line) and who doesn't.
 local _, ns = ...
 local MC, U, L, UI = ns.MC, ns.Util, ns.L, ns.UI
 local AceGUI = LibStub("AceGUI-3.0")
@@ -8,6 +10,7 @@ UI.Groups = Panel
 
 local window
 local selected
+local tab = "group"
 local inputs = { newName = "", joinCode = "" }
 
 local function add(parent, w, width)
@@ -147,12 +150,71 @@ local function renderGroup(scroll, g)
   end
 end
 
+local function ago(t)
+  local d = math.max(0, MC:Now() - (t or 0))
+  if d < 3600 then return string.format(L["%d min ago"], math.floor(d / 60)) end
+  if d < 86400 then return string.format(L["%d h ago"], math.floor(d / 3600)) end
+  return string.format(L["%d d ago"], math.floor(d / 86400))
+end
+
+local DOT_ON = "|TInterface\\COMMON\\Indicator-Green:14|t"
+local DOT_OFF = "|TInterface\\COMMON\\Indicator-Gray:14|t"
+
+local function charText(c, withDot)
+  local s = (withDot and (c.online and DOT_ON or DOT_OFF) or "") .. UI.ClassName(c.name, c.cl)
+  if c.lv then s = s .. " |cff999999" .. c.lv .. "|r" end
+  if c.officer then s = s .. " |cffffd100[" .. L["officer"] .. "]|r" end
+  if c.guest then s = s .. " |cff66ccff[" .. L["guest"] .. "]|r" end
+  if not c.member then s = s .. " |cff777777(" .. L["not in the group"] .. ")|r" end
+  return s
+end
+
+local function renderMembers(scroll, g)
+  local G = ns.Groups
+  local o = G:Overview(g.id)
+  local chars = 0
+  for _, p in ipairs(o.withAddon) do chars = chars + #p.chars end
+  local guestView = g.kind == "guild" and g.id ~= G:MyGuildId()
+
+  heading(scroll, string.format(L["With the addon: %d people (%d characters)"], #o.withAddon, chars))
+  label(scroll, "|cff999999" .. L["Characters joined with + belong to the same person (linked alts)."] .. "|r")
+  for _, p in ipairs(o.withAddon) do
+    local parts = {}
+    for i, c in ipairs(p.chars) do parts[#parts + 1] = charText(c, i == 1) end
+    local line = table.concat(parts, "  |cffffd100+|r  ")
+    if not p.online and p.seen then line = line .. "  |cff999999" .. string.format(L["seen %s"], ago(p.seen)) .. "|r" end
+    label(scroll, line)
+  end
+
+  heading(scroll, string.format(L["Without the addon: %d characters"], #o.without))
+  if guestView then
+    label(scroll, "|cff999999" .. L["Only guild members can see the whole guild."] .. "|r")
+  elseif #o.without == 0 then
+    label(scroll, "|cff777777" .. L["Nobody - everyone has the addon!"] .. "|r")
+  else
+    local lines = {}
+    for _, c in ipairs(o.without) do lines[#lines + 1] = charText(c, true) end
+    label(scroll, table.concat(lines, "\n"))
+  end
+end
+
 local function render()
   if not window then return end
   window:ReleaseChildren()
+  local tabs = AceGUI:Create("TabGroup")
+  tabs:SetLayout("Fill")
+  tabs:SetTabs({ { text = L["Group"], value = "group" }, { text = L["Members"], value = "members" } })
+  window:AddChild(tabs)
   local scroll = AceGUI:Create("ScrollFrame")
   scroll:SetLayout("Flow")
-  window:AddChild(scroll)
+  tabs:AddChild(scroll)
+  tabs:SetCallback("OnGroupSelected", function(_, _, value)
+    if value ~= tab then
+      tab = value
+      render()
+    end
+  end)
+  tabs:SelectTab(tab)
 
   local groups = ns.Groups:MyGroups()
   local list, order = {}, {}
@@ -169,6 +231,10 @@ local function render()
     dd:SetList(list, order)
     dd:SetValue(selected)
     dd:SetCallback("OnValueChanged", function(_, _, k) selected = k; render() end)
+    if tab == "members" then
+      renderMembers(scroll, ns.Groups:Get(selected))
+      return
+    end
     renderGroup(scroll, ns.Groups:Get(selected))
   else
     label(scroll, L["You are not in any group yet."])
@@ -209,7 +275,9 @@ local function render()
   end
 end
 
-function Panel:Open()
+-- which: "group" | "members" (optional tab to show)
+function Panel:Open(which)
+  if which then tab = which end
   if not window then
     local f = AceGUI:Create("Frame")
     f:SetTitle(MC.TITLE .. " - " .. L["Groups"])

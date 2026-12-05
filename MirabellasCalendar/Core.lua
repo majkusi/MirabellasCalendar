@@ -25,6 +25,9 @@ local defaults = {
     pending = {},  -- [groupId] = { [player] = { t, cl, lv } }  join requests
     pruned = {},   -- [eventId] = server time it was pruned
     left = {},     -- [groupId] = true  groups this account left
+    chars = {},    -- [name] = { cl, lv, last, share }  this account's characters
+    links = {},    -- [name] = { a = {[alt] = true}, ver, at, by }  alt claims (see Alts.lua)
+    peers = {},    -- [name] = { t = server time last heard with the addon, g = {[groupId] = true} }
   },
   char = {
     seen = {},      -- [eventId] = true  already notified
@@ -153,12 +156,14 @@ end
 
 function MC:OnEnable()
   self:Me()
+  ns.Alts:Init()
   ns.Groups:Init()
   ns.Comm:Init()
   ns.Notify:Init()
   ns.Reminders:Init()
   ns.Invite:Init()
   ns.Store:Prune()
+  ns.Groups:PrunePeers()
   -- Give the client a moment to finish loading guild/channel data.
   self:ScheduleTimer(function() ns.Comm:Startup() end, 6)
 end

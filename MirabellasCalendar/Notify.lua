@@ -93,8 +93,10 @@ function Notify:JoinRequest(gid, name)
   self:Sound()
 end
 
-function Notify:Reminder(o, minutes)
+-- as: the alt I signed up with, if not the character I'm playing
+function Notify:Reminder(o, minutes, as)
   local msg = string.format(L["%s starts in %d min (%s)."], o.ev.title, minutes, MC:FormatOcc(o.ev, o.day, false))
+  if as then msg = msg .. " " .. string.format(L["You signed up as %s - log in on that character."], U.ShortName(as)) end
   MC:Print("%s %s", msg, self:Link(o.ev, o.day))
   if opt("popup") then self:QueuePopup({ kind = "reminder", o = o, text = msg }) end
   if opt("sound") then PlaySound(SOUNDKIT.READY_CHECK or 8960, "Master") end
