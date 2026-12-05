@@ -25,7 +25,7 @@ read_globals = {
   "UnitName", "UnitClass", "UnitLevel", "GetRealmName", "GetNormalizedRealmName", "GetServerTime",
   "C_DateAndTime",
   -- Guild
-  "IsInGuild", "GuildRoster", "GetGuildInfo", "GetNumGuildMembers", "GetGuildRosterInfo", "C_GuildInfo",
+  "IsInGuild", "GuildRoster", "GetGuildInfo", "GetUnitName", "GetNumGuildMembers", "GetGuildRosterInfo", "C_GuildInfo",
   "GuildControlGetNumRanks", "GuildControlGetRankName",
   -- Chat / channels / comms
   "C_ChatInfo", "Enum", "GetChannelName", "GetChannelList", "JoinTemporaryChannel", "LeaveChannelByName",

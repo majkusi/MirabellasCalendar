@@ -13,7 +13,7 @@ end
 
 function UI.ClassName(name, classFile)
   local short = U.ShortName(name)
-  if name and MC:Realm() and not name:find("-" .. MC:Realm(), 1, true) then
+  if name and not MC:Realmless() and not name:find("-" .. MC:Realm(), 1, true) then
     short = short .. "*" -- other realm
   end
   local c = classFile and (C_ClassColor and C_ClassColor.GetClassColor(classFile) or RAID_CLASS_COLORS[classFile])

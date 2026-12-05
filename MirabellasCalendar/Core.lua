@@ -77,17 +77,54 @@ function MC:Realm()
   return r
 end
 
+-- WoW: Forever: no realm names; characters are "First Last" instead.
+function MC:Realmless()
+  return self:Realm() == ""
+end
+
 function MC:Me()
   if not self.me then
-    local name = UnitName("player")
-    self.me = name .. "-" .. self:Realm()
+    local name, second = UnitName("player")
+    if self:Realmless() then
+      -- On Forever UnitName's second value is the last name, not a realm.
+      local full = (second and second ~= "") and (name .. " " .. second) or GetUnitName and GetUnitName("player", true)
+      self.me = U.ForeverName(full) or name
+      self:LearnName(self.me)
+    else
+      self.me = name .. "-" .. self:Realm()
+    end
   end
   return self.me
+end
+
+-- Forever: first name -> full name, false when two people share the first name.
+-- Lets a name that arrives without its last name be matched when unambiguous.
+MC.fullByFirst = {}
+
+function MC:LearnName(full)
+  local first = full and full:match("^(%S+) ")
+  if not first then return end
+  local known = self.fullByFirst[first]
+  if known == nil then
+    self.fullByFirst[first] = full
+  elseif known ~= full then
+    self.fullByFirst[first] = false
+  end
 end
 
 function MC:Full(name)
   if type(name) ~= "string" then return nil end
   if issecretvalue and issecretvalue(name) then return nil end
+  if self:Realmless() then
+    local n = U.ForeverName(name)
+    if not n then return nil end
+    if n:find(" ", 1, true) then
+      self:LearnName(n)
+    elseif self.fullByFirst[n] then
+      n = self.fullByFirst[n]
+    end
+    return n
+  end
   return U.FullName(name, self:Realm())
 end
 

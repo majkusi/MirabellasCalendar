@@ -3,7 +3,7 @@
 ## Notes: Guild, community and friends event calendar: raids, dungeons, battlegrounds, sign-ups, reminders.
 ## Notes-plPL: Kalendarz wydarzeń dla gildii i znajomych: rajdy, dungeony, battlegroundy, zapisy, przypomnienia.
 ## Author: majkusi
-## Version: 1.1.0
+## Version: 1.1.1
 ## IconTexture: Interface\Icons\INV_Misc_Note_06
 ## SavedVariables: MirabellasCalendarDB
 

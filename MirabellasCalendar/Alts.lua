@@ -227,6 +227,14 @@ end
 ------------------------------------------------------------------------
 function Alts:Prune()
   local now, me = MC:Now(), MC:Me()
+  -- Forever: earlier versions saved characters as "First-" (without the last name).
+  if MC:Realmless() then
+    for _, t in ipairs({ DB().chars, DB().links, DB().peers }) do
+      for name in pairs(t) do
+        if U.ForeverName(name) ~= name then t[name] = nil end
+      end
+    end
+  end
   for name, c in pairs(DB().chars) do
     if name ~= me and now - (c.last or 0) > FORGET_CHAR_AFTER then
       DB().chars[name] = nil

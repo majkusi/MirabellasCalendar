@@ -129,6 +129,8 @@ luajit tests/run.lua       # unit tests: dates, recurrence, sign-ups, validation
 luajit tests/sim/run.lua   # integration: several simulated clients load the real addon
                            # and exchange messages (guild, guests, offline creator,
                            # officers, custom groups, lockdown, lost messages, UI smoke test)
+luajit tests/sim/forever.lua  # the same on a WoW: Forever-like world: no realms,
+                              # "First Last" names, two characters sharing a first name
 ```
 
 Static analysis: `luacheck MirabellasCalendar tests` (config in `.luacheckrc`).

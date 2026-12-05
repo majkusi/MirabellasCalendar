@@ -97,8 +97,18 @@ end
 -- Normalize "Name" / "Name-Realm" to "Name-Realm"
 -- The realm part is normalized like GetNormalizedRealmName ("Argent Dawn" ->
 -- "ArgentDawn"), so names from different APIs compare equal.
+-- WoW: Forever has no realms; characters have a first and a last name.
+-- Names arrive as "First Last", "First-Last" or "First"; the key is "First Last".
+function U.ForeverName(name)
+  if type(name) ~= "string" then return nil end
+  name = name:gsub("%-", " "):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
+  if name == "" then return nil end
+  return name
+end
+
 function U.FullName(name, defaultRealm)
   if type(name) ~= "string" or name == "" then return nil end
+  if defaultRealm == "" then return U.ForeverName(name) end
   local short, realm = name:match("^([^-]+)%-(.+)$")
   if short then return short .. "-" .. realm:gsub("[%s%-]", "") end
   return defaultRealm and (name .. "-" .. defaultRealm) or name

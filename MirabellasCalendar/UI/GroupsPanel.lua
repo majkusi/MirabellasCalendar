@@ -121,7 +121,8 @@ local function renderGroup(scroll, g)
     for _, n in ipairs(G:Online(gid)) do if n == name then online = true end end
     label(scroll, (online and "|TInterface\\COMMON\\Indicator-Green:14|t" or "|TInterface\\COMMON\\Indicator-Gray:14|t")
       .. U.ShortName(name)
-      .. (name:find("-" .. MC:Realm(), 1, true) and "" or (" |cff999999(" .. (name:match("-(.+)$") or "") .. ")|r"))
+      .. ((MC:Realmless() or name:find("-" .. MC:Realm(), 1, true)) and ""
+        or (" |cff999999(" .. (name:match("-(.+)$") or "") .. ")|r"))
       .. (isAdm and (" |cffffd100[" .. L["officer"] .. "]|r") or ""), 0.5)
     if amAdmin and name ~= MC:Me() then
       if g.kind == "custom" then

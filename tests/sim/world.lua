@@ -128,9 +128,10 @@ end
 local Client = {}
 Client.__index = Client
 
+-- On a realmless world (WoW: Forever) only the full "First Last" reaches someone.
 function World:FindOnline(name)
   for _, c in ipairs(self.clients) do
-    if c.online and (c.full == name or c.name == name) then return c end
+    if c.online and (c.full == name or (not self.realmless and c.name == name)) then return c end
   end
 end
 
@@ -149,16 +150,19 @@ function World:Error(client, err)
   print("ERROR " .. msg)
 end
 
--- opts: { guild = "Ravens", rank = 0..9, class = "WARRIOR", db = savedVariables }
+-- opts: { guild = "Ravens", rank = 0..9, class = "WARRIOR", db = savedVariables,
+--         surname = "Pew" (realmless worlds) }
 function World:Login(name, opts)
   opts = opts or {}
+  local full = self.realmless and (name .. " " .. (opts.surname or "Doe")) or (name .. "-" .. REALM_NORM)
   local c = setmetatable({
-    world = self, name = name, full = name .. "-" .. REALM_NORM, online = true,
+    world = self, name = name, surname = self.realmless and (opts.surname or "Doe") or nil,
+    full = full, online = true,
     frames = {}, chat = {}, chanIds = {}, nextChan = 1, lockdown = false,
     guild = opts.guild, rank = opts.rank or 5, class = opts.class or "WARRIOR", level = opts.level or 60,
   }, Client)
   for i, old in ipairs(self.clients) do
-    if old.name == name then table.remove(self.clients, i) break end
+    if old.full == full then table.remove(self.clients, i) break end
   end
   self.clients[#self.clients + 1] = c
   if c.guild then
@@ -252,7 +256,7 @@ function World:Send(from, prefix, text, chatType, target)
   for _, c in ipairs(recipients) do
     self.queue[#self.queue + 1] = {
       at = self.now + 0.05, to = c,
-      args = { prefix, text, chatType, from.name, c.name, 0, 0, channelName or "", 0 },
+      args = { prefix, text, chatType, self.realmless and from.full or from.name, c.name, 0, 0, channelName or "", 0 },
     }
   end
   from.sent = (from.sent or 0) + 1
@@ -398,7 +402,7 @@ function World:InstallAPI(c, env)
   }
 
   -- Player / time
-  env.UnitName = function(u) if u == "player" then return c.name, nil end end
+  env.UnitName = function(u) if u == "player" then return c.name, c.surname end end
   env.UnitNameUnmodified = env.UnitName
   env.SlashCmdList = {}
   env.hash_SlashCmdList = {}
@@ -413,8 +417,8 @@ function World:InstallAPI(c, env)
   env.GetLocale = function() return "enUS" end
   env.GetCurrentRegion = function() return 3 end
   env.GetCurrentRegionName = function() return "EU" end
-  env.GetRealmName = function() return REALM end
-  env.GetNormalizedRealmName = function() return REALM_NORM end
+  env.GetRealmName = function() return world.realmless and "" or REALM end
+  env.GetNormalizedRealmName = function() return world.realmless and "" or REALM_NORM end
   env.GetServerTime = serverTime
   env.C_DateAndTime = {
     GetCurrentCalendarTime = function()
