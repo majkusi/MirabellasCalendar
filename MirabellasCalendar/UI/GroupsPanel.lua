@@ -193,29 +193,28 @@ local function renderMembers(scroll, g)
   elseif #o.without == 0 then
     label(scroll, "|cff777777" .. L["Nobody - everyone has the addon!"] .. "|r")
   else
+    -- In chunks: one huge text block can be cut off or mis-measured
     local lines = {}
-    for _, c in ipairs(o.without) do lines[#lines + 1] = charText(c, true) end
-    label(scroll, table.concat(lines, "\n"))
+    for i, c in ipairs(o.without) do
+      lines[#lines + 1] = charText(c, true)
+      if #lines == 25 or i == #o.without then
+        label(scroll, table.concat(lines, "\n"))
+        lines = {}
+      end
+    end
   end
 end
 
-local function render()
-  if not window then return end
-  window:ReleaseChildren()
-  local tabs = AceGUI:Create("TabGroup")
-  tabs:SetLayout("Fill")
-  tabs:SetTabs({ { text = L["Group"], value = "group" }, { text = L["Members"], value = "members" } })
-  window:AddChild(tabs)
-  local scroll = AceGUI:Create("ScrollFrame")
-  scroll:SetLayout("Flow")
-  tabs:AddChild(scroll)
-  tabs:SetCallback("OnGroupSelected", function(_, _, value)
-    if value ~= tab then
-      tab = value
-      render()
-    end
-  end)
-  tabs:SelectTab(tab)
+local render
+
+-- Fills the selected tab. Like AceConfigDialog, the scroll frame is created
+-- inside OnGroupSelected, once the tab's content area has its final size.
+-- Scroll position per tab and group, kept across refreshes
+local scrollStatus = {}
+
+local function fillTab(container)
+  container:ReleaseChildren()
+  container:SetLayout("Fill")
 
   local groups = ns.Groups:MyGroups()
   local list, order = {}, {}
@@ -226,12 +225,19 @@ local function render()
   if selected and not list[selected] then selected = nil end
   selected = selected or order[1]
 
+  local scroll = AceGUI:Create("ScrollFrame")
+  scroll:SetLayout("Flow")
+  local key = tab .. "|" .. tostring(selected)
+  scrollStatus[key] = scrollStatus[key] or {}
+  scroll:SetStatusTable(scrollStatus[key])
+  container:AddChild(scroll)
+
   if #order > 0 then
     local dd = add(scroll, AceGUI:Create("Dropdown"), "full")
     dd:SetLabel(L["Group"])
     dd:SetList(list, order)
     dd:SetValue(selected)
-    dd:SetCallback("OnValueChanged", function(_, _, k) selected = k; render() end)
+    dd:SetCallback("OnValueChanged", function(_, _, k) selected = k; fillTab(container) end)
     if tab == "members" then
       renderMembers(scroll, ns.Groups:Get(selected))
       return
@@ -254,7 +260,7 @@ local function render()
       inputs.newName = ""
       selected = gid
       MC:Print(L["Group created. Share its code so friends can join."])
-      render()
+      fillTab(container)
     end
   end)
 
@@ -267,13 +273,26 @@ local function render()
   btn(scroll, L["Send request"], 0.4, function()
     if ns.Groups:RequestJoin(inputs.joinCode) then
       inputs.joinCode = ""
-      render()
+      fillTab(container)
     end
   end)
   local reqs = sortedNames(MC.db.char.requests)
   if #reqs > 0 then
     label(scroll, "|cff999999" .. L["Waiting for approval:"] .. " " .. table.concat(reqs, ", ") .. "|r")
   end
+end
+
+render = function()
+  if not window then return end
+  window:ReleaseChildren()
+  local tabs = AceGUI:Create("TabGroup")
+  tabs:SetTabs({ { text = L["Group"], value = "group" }, { text = L["Members"], value = "members" } })
+  tabs:SetCallback("OnGroupSelected", function(w, _, value)
+    tab = value
+    fillTab(w)
+  end)
+  window:AddChild(tabs)
+  tabs:SelectTab(tab)
 end
 
 -- which: "group" | "members" (optional tab to show)
