@@ -47,3 +47,12 @@ T.describe("Activities: dungeon sections", function()
     T.eq(#r[1].items, 3)
   end)
 end)
+
+T.describe("Activities: battlegrounds", function()
+  T.it("all four battlegrounds with their sizes", function()
+    local got = {}
+    for _, a in ipairs(ns.Activities.ForCategory("bg")) do got[#got + 1] = a.id .. "=" .. a.size end
+    T.same(got, { "wsg=10", "ab=15", "darkspear=15", "av=40" })
+    T.eq(ns.Activities.Label(ns.Activities.Get("av")), "Alterac Valley (40)")
+  end)
+end)

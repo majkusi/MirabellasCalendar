@@ -13,7 +13,10 @@ local LIST = {
   { id = "hyjal",     cat = "raid", name = "Hyjal Summit",   size = 20, caps = caps(2, 5, 13) },
   { id = "onyxia",    cat = "raid", name = "Onyxia's Lair",  size = 40, caps = caps(4, 10, 26) },
   -- Battlegrounds
-  { id = "darkspear", cat = "bg",   name = "Darkspear Islands", size = 0, caps = caps(0, 0, 0) },
+  { id = "wsg",       cat = "bg",   name = "Warsong Gulch",     size = 10, caps = caps(0, 0, 0) },
+  { id = "ab",        cat = "bg",   name = "Arathi Basin",      size = 15, caps = caps(0, 0, 0) },
+  { id = "darkspear", cat = "bg",   name = "Darkspear Islands", size = 15, caps = caps(0, 0, 0) },
+  { id = "av",        cat = "bg",   name = "Alterac Valley",    size = 40, caps = caps(0, 0, 0) },
   -- PvP (selected automatically when the PvP type is chosen)
   { id = "pvp",       cat = "pvp",  name = "PvP event",      size = 10, caps = caps(0, 0, 0), default = true },
 }
